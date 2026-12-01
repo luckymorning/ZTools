@@ -46,6 +46,11 @@ jobs:
             arch: x64
             build_cmd: pnpm run build:win
             signing_identity: ''
+          # Linux x64 (AppImage + deb + rpm)
+          - os: ubuntu-latest
+            arch: x64
+            build_cmd: pnpm run build:linux:x64
+            signing_identity: ''
 
     steps:
       - name: Check out git repository
@@ -110,6 +115,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install rpm toolchain
+        if: matrix.os == 'ubuntu-latest'
+        # electron-builder 的 rpm 目标依赖系统 rpmbuild，缺失时整条打包命令会失败。
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
       - name: Prepare App Store Connect API key
         if: startsWith(matrix.os, 'macos')
         shell: bash
@@ -162,6 +172,9 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
             dist/*.yml
             dist/*.blockmap
           if-no-files-found: warn
@@ -245,6 +258,12 @@ jobs:
           name: artifact-windows-latest-x64
           path: dist/windows
 
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact-ubuntu-latest-x64
+          path: dist/linux
+
       # 合并 macOS 双架构元数据，并规范化 Windows 与 macOS 的更新清单。
       - name: Generate update info
         env:
@@ -276,6 +295,10 @@ jobs:
             dist/mac-arm64/*.dmg
             dist/mac-arm64/*.zip
             dist/mac-arm64/*.blockmap
+            dist/linux/*.AppImage
+            dist/linux/*.deb
+            dist/linux/*.rpm
+            dist/linux/latest-linux.yml
             dist/release/*.yml
 
       - name: Sync release metadata to ZTools server
