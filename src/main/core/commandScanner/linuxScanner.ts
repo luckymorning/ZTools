@@ -135,8 +135,12 @@ function isTrue(value: string | undefined): boolean {
  * OnlyShowIn / NotShowIn 以分号分隔，与 XDG_CURRENT_DESKTOP（冒号分隔）比对。
  */
 function isShownInCurrentDesktop(entry: DesktopEntry): boolean {
-  // Electron/Chromium 会覆写 XDG_CURRENT_DESKTOP，原始值在其前缀变量中。
+  // Chromium 会覆写 XDG_CURRENT_DESKTOP，并在 re-exec 时把 ORIGINAL 也污染成
+  // 改写后的值；仅采用它不会触碰的会话变量。
   const current = (
+    process.env.XDG_SESSION_DESKTOP ||
+    process.env.DESKTOP_SESSION ||
+    process.env.GDMSESSION ||
     process.env.ORIGINAL_XDG_CURRENT_DESKTOP ||
     process.env.XDG_CURRENT_DESKTOP ||
     ''

@@ -10,21 +10,49 @@ import { execFileSync } from 'child_process'
  * 由 second-instance 通知已运行的主实例切换窗口（见 appMain）。
  */
 
+const MEDIA_KEYS_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys'
+const CUSTOM_KEYBINDING_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys.custom-keybinding'
+const CUSTOM_KEYBINDING_PATH_PREFIX =
+  '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/'
+
 /**
  * 读取当前桌面环境标识。
  *
- * Electron/Chromium 启动时会用自身识别到的桌面名覆写 XDG_CURRENT_DESKTOP
- * （例如 Ubuntu 上被改写成 `Unity`），原始值移到 ORIGINAL_XDG_CURRENT_DESKTOP。
- * 只读前者会把 GNOME 会话误判为非 GNOME，因此优先取原始值。
+ * Electron/Chromium 启动时会把 XDG_CURRENT_DESKTOP 改写成自身识别的桌面名
+ * （Ubuntu 上变为 `Unity`），并把改写后的值写入 ORIGINAL_XDG_CURRENT_DESKTOP。
+ * 由于应用在 Wayland 下会 re-exec 一次，子进程再启动时 ORIGINAL 已被污染成
+ * `Unity`，两个变量都不可信。这里改用 Chromium 不会触碰的会话变量。
  *
- * @returns 小写后的桌面环境标识，两者都缺失时为空字符串。
+ * @returns 小写后的桌面环境标识，全部缺失时为空字符串。
  */
 export function getCurrentDesktop(): string {
-  return (
-    process.env.ORIGINAL_XDG_CURRENT_DESKTOP ||
-    process.env.XDG_CURRENT_DESKTOP ||
-    ''
-  ).toLowerCase()
+  const candidates = [
+    process.env.XDG_SESSION_DESKTOP,
+    process.env.DESKTOP_SESSION,
+    process.env.GDMSESSION,
+    // 前三者在部分发行版缺失时才回退到会被改写的一对变量。
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP,
+    process.env.XDG_CURRENT_DESKTOP
+  ]
+  return (candidates.find((value) => Boolean(value)) || '').toLowerCase()
+}
+
+/**
+ * 判断当前环境是否提供 GNOME 自定义快捷键所需的 gsettings schema。
+ *
+ * schema 是否存在直接决定能否写入配置，比桌面环境名字更可靠；
+ * 非 GNOME 桌面通常没有 org.gnome.settings-daemon 这组 schema。
+ *
+ * @returns gsettings 可用且 media-keys schema 存在时为 true。
+ */
+export function hasGnomeMediaKeysSchema(): boolean {
+  try {
+    const schemas = execFileSync('gsettings', ['list-schemas'], { encoding: 'utf-8' })
+    return schemas.split('\n').includes(MEDIA_KEYS_SCHEMA)
+  } catch {
+    // gsettings 不存在或无法执行时按不具备 GNOME 能力处理。
+    return false
+  }
 }
 
 /**
@@ -34,7 +62,9 @@ export function getCurrentDesktop(): string {
  */
 export function isGnomeDesktop(): boolean {
   const desktop = getCurrentDesktop()
-  return desktop.includes('gnome') || desktop.includes('ubuntu')
+  if (desktop.includes('gnome') || desktop.includes('ubuntu')) return true
+  // 桌面标识缺失或不可识别时，以 gsettings schema 是否可用作为最终判据。
+  return hasGnomeMediaKeysSchema()
 }
 
 /**
@@ -101,11 +131,6 @@ export function getToggleCommand(): string {
 
   return `"${process.execPath}" "${app.getAppPath()}" --toggle`
 }
-
-const MEDIA_KEYS_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys'
-const CUSTOM_KEYBINDING_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys.custom-keybinding'
-const CUSTOM_KEYBINDING_PATH_PREFIX =
-  '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/'
 
 function gsettings(args: string[]): string {
   try {

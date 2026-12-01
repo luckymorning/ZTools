@@ -19,30 +19,75 @@ vi.mock('child_process', () => ({
   }
 }))
 
-const { toGnomeAccelerator, getToggleCommand, installGnomeShortcut, isGnomeDesktop } =
-  await import('../../src/main/core/linuxShortcutIntegration')
+const {
+  toGnomeAccelerator,
+  getToggleCommand,
+  installGnomeShortcut,
+  isGnomeDesktop,
+  getCurrentDesktop
+} = await import('../../src/main/core/linuxShortcutIntegration')
+
+describe('getCurrentDesktop', () => {
+  const keys = [
+    'XDG_CURRENT_DESKTOP',
+    'ORIGINAL_XDG_CURRENT_DESKTOP',
+    'XDG_SESSION_DESKTOP',
+    'DESKTOP_SESSION',
+    'GDMSESSION'
+  ]
+
+  afterEach(() => {
+    for (const key of keys) delete process.env[key]
+  })
+
+  it('优先采用 Chromium 不会改写的会话变量', () => {
+    process.env.XDG_CURRENT_DESKTOP = 'Unity'
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'Unity'
+    process.env.XDG_SESSION_DESKTOP = 'ubuntu'
+    expect(getCurrentDesktop()).toBe('ubuntu')
+  })
+
+  it('会话变量缺失时回退到 GDMSESSION', () => {
+    process.env.XDG_CURRENT_DESKTOP = 'Unity'
+    process.env.GDMSESSION = 'gnome'
+    expect(getCurrentDesktop()).toBe('gnome')
+  })
+
+  it('全部缺失时返回空字符串', () => {
+    expect(getCurrentDesktop()).toBe('')
+  })
+})
 
 describe('isGnomeDesktop', () => {
+  const keys = [
+    'XDG_CURRENT_DESKTOP',
+    'ORIGINAL_XDG_CURRENT_DESKTOP',
+    'XDG_SESSION_DESKTOP',
+    'DESKTOP_SESSION',
+    'GDMSESSION'
+  ]
+
   afterEach(() => {
-    delete process.env.XDG_CURRENT_DESKTOP
-    delete process.env.ORIGINAL_XDG_CURRENT_DESKTOP
+    for (const key of keys) delete process.env[key]
   })
 
   it('识别 Ubuntu 会话中的 gnome 标识', () => {
-    process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    process.env.XDG_SESSION_DESKTOP = 'ubuntu'
     expect(isGnomeDesktop()).toBe(true)
   })
 
-  it('Electron 覆写 XDG_CURRENT_DESKTOP 后仍按原始值识别 GNOME', () => {
-    // Chromium 启动后把桌面名改写成 Unity，原始值移到 ORIGINAL_ 前缀变量。
+  it('Wayland re-exec 后两个 XDG 变量都被污染为 Unity 时仍识别 GNOME', () => {
+    // 真实故障场景：Chromium 改写 XDG_CURRENT_DESKTOP，re-exec 的子进程再次
+    // 启动时又把 ORIGINAL 覆盖成改写值，只有会话变量保留原始桌面名。
     process.env.XDG_CURRENT_DESKTOP = 'Unity'
-    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'Unity'
+    process.env.XDG_SESSION_DESKTOP = 'ubuntu'
     expect(isGnomeDesktop()).toBe(true)
   })
 
-  it('原始值存在时即使被改写值像 GNOME 也不误判', () => {
-    process.env.XDG_CURRENT_DESKTOP = 'GNOME'
-    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'KDE'
+  it('会话变量为 KDE 时不误判为 GNOME', () => {
+    process.env.XDG_SESSION_DESKTOP = 'KDE'
+    process.env.XDG_CURRENT_DESKTOP = 'Unity'
     expect(isGnomeDesktop()).toBe(false)
   })
 
@@ -124,9 +169,12 @@ describe('installGnomeShortcut 写入 gsettings 的转义', () => {
     mocks.calls.length = 0
     mocks.getResult =
       "['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']"
-    // isGnomeDesktop 依赖桌面环境变量，显式固定以免受运行环境影响
-    process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    // isGnomeDesktop 依赖桌面环境变量，显式固定为会话变量以免受运行环境影响
+    process.env.XDG_SESSION_DESKTOP = 'ubuntu'
+    delete process.env.XDG_CURRENT_DESKTOP
     delete process.env.ORIGINAL_XDG_CURRENT_DESKTOP
+    delete process.env.DESKTOP_SESSION
+    delete process.env.GDMSESSION
   })
 
   it('command 值被包成 GVariant 字符串字面量', () => {
@@ -166,12 +214,14 @@ describe('installGnomeShortcut 写入 gsettings 的转义', () => {
   })
 
   it('非 GNOME 桌面直接返回可手动执行的命令', () => {
-    process.env.XDG_CURRENT_DESKTOP = 'KDE'
+    process.env.XDG_SESSION_DESKTOP = 'KDE'
 
     const result = installGnomeShortcut('Option+Z')
 
     expect(result.success).toBe(false)
     expect(result.message).toContain('--toggle')
-    expect(mocks.calls).toHaveLength(0)
+    // 会话标识不是 GNOME 时会探测 schema，但不得写入任何配置项。
+    const writeCalls = mocks.calls.filter((args) => args[0] === 'set')
+    expect(writeCalls).toHaveLength(0)
   })
 })
