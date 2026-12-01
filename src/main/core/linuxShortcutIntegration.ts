@@ -11,10 +11,29 @@ import { execFileSync } from 'child_process'
  */
 
 /**
+ * 读取当前桌面环境标识。
+ *
+ * Electron/Chromium 启动时会用自身识别到的桌面名覆写 XDG_CURRENT_DESKTOP
+ * （例如 Ubuntu 上被改写成 `Unity`），原始值移到 ORIGINAL_XDG_CURRENT_DESKTOP。
+ * 只读前者会把 GNOME 会话误判为非 GNOME，因此优先取原始值。
+ *
+ * @returns 小写后的桌面环境标识，两者都缺失时为空字符串。
+ */
+export function getCurrentDesktop(): string {
+  return (
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP ||
+    process.env.XDG_CURRENT_DESKTOP ||
+    ''
+  ).toLowerCase()
+}
+
+/**
  * 当前是否为 GNOME 桌面（自定义快捷键是 GNOME 特有机制）。
+ *
+ * @returns 桌面标识包含 gnome 或 ubuntu 时为 true。
  */
 export function isGnomeDesktop(): boolean {
-  const desktop = (process.env.XDG_CURRENT_DESKTOP || '').toLowerCase()
+  const desktop = getCurrentDesktop()
   return desktop.includes('gnome') || desktop.includes('ubuntu')
 }
 

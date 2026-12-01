@@ -19,8 +19,37 @@ vi.mock('child_process', () => ({
   }
 }))
 
-const { toGnomeAccelerator, getToggleCommand, installGnomeShortcut } =
+const { toGnomeAccelerator, getToggleCommand, installGnomeShortcut, isGnomeDesktop } =
   await import('../../src/main/core/linuxShortcutIntegration')
+
+describe('isGnomeDesktop', () => {
+  afterEach(() => {
+    delete process.env.XDG_CURRENT_DESKTOP
+    delete process.env.ORIGINAL_XDG_CURRENT_DESKTOP
+  })
+
+  it('识别 Ubuntu 会话中的 gnome 标识', () => {
+    process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    expect(isGnomeDesktop()).toBe(true)
+  })
+
+  it('Electron 覆写 XDG_CURRENT_DESKTOP 后仍按原始值识别 GNOME', () => {
+    // Chromium 启动后把桌面名改写成 Unity，原始值移到 ORIGINAL_ 前缀变量。
+    process.env.XDG_CURRENT_DESKTOP = 'Unity'
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    expect(isGnomeDesktop()).toBe(true)
+  })
+
+  it('原始值存在时即使被改写值像 GNOME 也不误判', () => {
+    process.env.XDG_CURRENT_DESKTOP = 'GNOME'
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP = 'KDE'
+    expect(isGnomeDesktop()).toBe(false)
+  })
+
+  it('两个变量都缺失时返回 false', () => {
+    expect(isGnomeDesktop()).toBe(false)
+  })
+})
 
 describe('toGnomeAccelerator', () => {
   it('把 macOS 风格的 Option 映射为 <Alt>', () => {
@@ -95,8 +124,9 @@ describe('installGnomeShortcut 写入 gsettings 的转义', () => {
     mocks.calls.length = 0
     mocks.getResult =
       "['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']"
-    // isGnomeDesktop 依赖该环境变量，显式固定以免受运行环境影响
+    // isGnomeDesktop 依赖桌面环境变量，显式固定以免受运行环境影响
     process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    delete process.env.ORIGINAL_XDG_CURRENT_DESKTOP
   })
 
   it('command 值被包成 GVariant 字符串字面量', () => {

@@ -135,7 +135,12 @@ function isTrue(value: string | undefined): boolean {
  * OnlyShowIn / NotShowIn 以分号分隔，与 XDG_CURRENT_DESKTOP（冒号分隔）比对。
  */
 function isShownInCurrentDesktop(entry: DesktopEntry): boolean {
-  const current = (process.env.XDG_CURRENT_DESKTOP || '')
+  // Electron/Chromium 会覆写 XDG_CURRENT_DESKTOP，原始值在其前缀变量中。
+  const current = (
+    process.env.ORIGINAL_XDG_CURRENT_DESKTOP ||
+    process.env.XDG_CURRENT_DESKTOP ||
+    ''
+  )
     .split(':')
     .map((item) => item.trim())
     .filter(Boolean)
