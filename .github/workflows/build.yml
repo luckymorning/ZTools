@@ -302,6 +302,9 @@ jobs:
             dist/release/*.yml
 
       - name: Sync release metadata to ZTools server
+        # 官方更新目录只接受 ZToolsCenter 持有的同步令牌；fork 默认跳过，避免发布流程卡在最后一步。
+        # 需要启用时在仓库 Variables 中设置 ENABLE_ZTOOLS_SYNC=true 并提供 ZTOOLS_RELEASE_SYNC_TOKEN。
+        if: ${{ vars.ENABLE_ZTOOLS_SYNC == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ steps.release_meta.outputs.version }}
