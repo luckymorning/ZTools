@@ -146,23 +146,42 @@ jobs:
 
       # 统一构建命令
       - name: Build and Package
+        shell: bash
         env:
-          CSC_LINK: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_KEY_PASSWORD || '' }}
-          # 未提供签名证书时不能传 CSC_NAME，否则 electron-builder 会进入签名流程，
-          # 在 macOS 上以空密码操作不存在的 keychain 并报错中断打包。
-          CSC_NAME: ${{ (startsWith(matrix.os, 'macos') && secrets.MAC_CSC_LINK != '') && matrix.signing_identity || '' }}
-          APPLE_API_KEY_ID: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_KEY_ID || '' }}
-          APPLE_API_ISSUER: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_ISSUER || '' }}
-          APPLE_TEAM_ID: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_TEAM_ID || '' }}
-        run: ${{ matrix.build_cmd }}
+          # 证书与公证凭据以原始值传入，是否启用由下方脚本判断。
+          SECRET_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          SECRET_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          SIGNING_IDENTITY: ${{ matrix.signing_identity }}
+          SECRET_APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          SECRET_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # CSC_LINK 为空字符串时 electron-builder 仍会当作有效值处理：
+          # 它把空串解析成项目目录，再按证书文件读取，报 "‹项目目录› not a file"。
+          # 因此未配置证书时必须让这些变量保持未定义，而不是赋空值。
+          if [ -z "$SECRET_CSC_LINK" ]; then
+            echo "未配置 MAC_CSC_LINK，跳过签名相关环境变量"
+          else
+            export CSC_LINK="$SECRET_CSC_LINK"
+            export CSC_KEY_PASSWORD="$SECRET_CSC_KEY_PASSWORD"
+            export CSC_NAME="$SIGNING_IDENTITY"
+          fi
+
+          # 公证凭据同样按存在与否注入，避免空值触发 electron-builder 校验。
+          if [ -n "$SECRET_APPLE_API_KEY_ID" ] && [ -n "$SECRET_APPLE_API_ISSUER" ]; then
+            export APPLE_API_KEY_ID="$SECRET_APPLE_API_KEY_ID"
+            export APPLE_API_ISSUER="$SECRET_APPLE_API_ISSUER"
+            export APPLE_TEAM_ID="$SECRET_APPLE_TEAM_ID"
+          fi
+
+          ${{ matrix.build_cmd }}
 
       - name: Verify macOS signature and notarization
         if: startsWith(matrix.os, 'macos')
         shell: bash
         env:
-          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          SECRET_APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
+          SECRET_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
         run: |
           app_path="$(find dist -maxdepth 3 -type d -name '*.app' -print -quit)"
           if [ -z "$app_path" ]; then
@@ -171,7 +190,7 @@ jobs:
           fi
 
           # 未配置签名证书或公证凭据时产物必然未签名，跳过校验以免误报失败。
-          if [ -z "$CSC_LINK" ] || [ -z "$APPLE_API_KEY_BASE64" ]; then
+          if [ -z "$SECRET_CSC_LINK" ] || [ -z "$SECRET_APPLE_API_KEY_BASE64" ]; then
             echo "未配置签名或公证凭据，跳过签名校验（产物未签名）"
             exit 0
           fi
