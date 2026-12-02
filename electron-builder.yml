@@ -89,6 +89,9 @@ linux:
   icon: build/icons
   synopsis: 高效可扩展的应用启动器与插件平台
   description: ZTools 是一个高性能、可扩展的应用启动器与插件平台，支持拼音搜索、插件系统、剪贴板管理与主题定制。
+  # 三种 Linux 格式统一命名，与 Windows/macOS 的 ${os}-${arch} 风格保持一致。
+  # 仅影响产物文件名，deb/rpm 的包名仍由 fpm 的 --name 决定。
+  artifactName: ${name}-${version}-linux-${arch}.${ext}
   desktop:
     entry:
       StartupWMClass: ZTools
@@ -106,7 +109,7 @@ rpm:
   depends:
     - libnotify
 appImage:
-  artifactName: ${name}-${version}-${os}-${arch}.${ext}
+  artifactName: ${name}-${version}-linux-${arch}.${ext}
 npmRebuild: false
 
 afterPack: ./build/afterPack.js

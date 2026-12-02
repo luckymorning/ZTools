@@ -77,12 +77,13 @@ export function getProcessedVersion() {
   }
 }
 
-// 生成下载URL
+// 生成下载URL，仓库优先取 CI 注入的 GITHUB_REPOSITORY，避免 fork 中指向上游。
 export function getDownloadUrl(isDev, version) {
+  const repository = process.env.GITHUB_REPOSITORY || 'ZToolsCenter/ZTools'
   if (isDev) {
-    return 'https://github.com/ZToolsCenter/ZTools/releases/download/dev'
+    return `https://github.com/${repository}/releases/download/dev`
   } else {
-    return `https://github.com/ZToolsCenter/ZTools/releases/download/v${version}`
+    return `https://github.com/${repository}/releases/download/v${version}`
   }
 }
 
@@ -100,7 +101,12 @@ export function generateDownloadLinksMarkdown(downloadUrl, version) {
 
   links += '#### macOS 10.13+ (Intel)：\n\n'
   links += `- DMG：[ZTools-${version}-mac-x64.dmg](${downloadUrl}/ZTools-${version}-mac-x64.dmg)\n`
-  links += `- ZIP：[ZTools-${version}-mac-x64.zip](${downloadUrl}/ZTools-${version}-mac-x64.zip)\n`
+  links += `- ZIP：[ZTools-${version}-mac-x64.zip](${downloadUrl}/ZTools-${version}-mac-x64.zip)\n\n`
+
+  links += '#### Linux (x64)：\n\n'
+  links += `- AppImage：[ZTools-${version}-linux-x86_64.AppImage](${downloadUrl}/ZTools-${version}-linux-x86_64.AppImage)\n`
+  links += `- DEB：[ZTools-${version}-linux-amd64.deb](${downloadUrl}/ZTools-${version}-linux-amd64.deb)\n`
+  links += `- RPM：[ZTools-${version}-linux-x86_64.rpm](${downloadUrl}/ZTools-${version}-linux-x86_64.rpm)\n`
 
   return links
 }
