@@ -149,7 +149,9 @@ jobs:
         env:
           CSC_LINK: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_KEY_PASSWORD || '' }}
-          CSC_NAME: ${{ matrix.signing_identity }}
+          # 未提供签名证书时不能传 CSC_NAME，否则 electron-builder 会进入签名流程，
+          # 在 macOS 上以空密码操作不存在的 keychain 并报错中断打包。
+          CSC_NAME: ${{ (startsWith(matrix.os, 'macos') && secrets.MAC_CSC_LINK != '') && matrix.signing_identity || '' }}
           APPLE_API_KEY_ID: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_KEY_ID || '' }}
           APPLE_API_ISSUER: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_API_ISSUER || '' }}
           APPLE_TEAM_ID: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_TEAM_ID || '' }}
