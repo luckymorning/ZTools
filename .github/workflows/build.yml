@@ -21,6 +21,12 @@ on:
 permissions:
   contents: write
 
+# 同一 tag 的重复触发（例如删除重建 tag）不允许并发，否则多个 run 会同时向
+# 同一个 Release 上传同名 asset，互相删除/覆盖导致上传失败。
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build on ${{ matrix.os }} (${{ matrix.arch }})
@@ -322,6 +328,8 @@ jobs:
           prerelease: ${{ steps.release_meta.outputs.prerelease }}
           make_latest: ${{ steps.release_meta.outputs.make_latest }}
           body_path: changelog.md
+          # 重跑时覆盖已存在的同名 asset，避免 409 冲突导致整个发布失败。
+          overwrite_files: true
           files: |
             dist/windows/*.exe
             dist/windows/*.zip
