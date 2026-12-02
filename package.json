@@ -1,6 +1,6 @@
 {
   "name": "ZTools",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "description": "ZTools",
   "desktopName": "ztools.desktop",
   "main": "./out/main/index.js",
