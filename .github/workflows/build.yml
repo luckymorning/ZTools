@@ -127,6 +127,13 @@ jobs:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
         run: |
+          # 未配置公证凭据时跳过准备步骤，electron-builder 会自动跳过签名与公证，
+          # 产物只保证可用（用户需手动绕过 Gatekeeper），不影响打包流程。
+          if [ -z "$APPLE_API_KEY_BASE64" ]; then
+            echo "未配置 APPLE_API_KEY，跳过公证凭据准备"
+            exit 0
+          fi
+
           key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
 
           # Decode the secret only into the ephemeral runner workspace.
@@ -151,11 +158,20 @@ jobs:
       - name: Verify macOS signature and notarization
         if: startsWith(matrix.os, 'macos')
         shell: bash
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY }}
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
         run: |
           app_path="$(find dist -maxdepth 3 -type d -name '*.app' -print -quit)"
           if [ -z "$app_path" ]; then
             echo 'No macOS app bundle found in dist/' >&2
             exit 1
+          fi
+
+          # 未配置签名证书或公证凭据时产物必然未签名，跳过校验以免误报失败。
+          if [ -z "$CSC_LINK" ] || [ -z "$APPLE_API_KEY_BASE64" ]; then
+            echo "未配置签名或公证凭据，跳过签名校验（产物未签名）"
+            exit 0
           fi
 
           # Verify the complete nested bundle before artifacts are uploaded.
